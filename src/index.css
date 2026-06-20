@@ -1,0 +1,33 @@
+:root {
+  --bg: #0f1020;
+  --bg2: #1a1b35;
+  --card: #232450;
+  --text: #eef0ff;
+  --muted: #9aa0c8;
+  --accent: #7c6bff;
+  --green: #34d399;
+  --red: #fb7185;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: radial-gradient(circle at 30% 10%, var(--bg2), var(--bg) 70%);
+  color: var(--text);
+  min-height: 100%;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}

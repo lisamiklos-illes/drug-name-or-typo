@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: drug-name-or-typo
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: node server/index.js
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+    # To make the leaderboard survive restarts/redeploys, upgrade off the free
+    # plan and uncomment the disk below (free instances can't mount disks):
+    #
+    # disk:
+    #   name: data
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    # and add an env var:  DATA_DIR = /var/data
