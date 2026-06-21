@@ -156,6 +156,21 @@
   font-size: 0.78rem;
 }
 
+.credit {
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.credit a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.credit a:hover {
+  color: var(--fg, inherit);
+}
+
 /* ---------- Game ---------- */
 header {
   display: flex;

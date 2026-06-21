@@ -178,6 +178,13 @@ export default function App() {
           {STATS.drugs.toLocaleString()} real drug names (openFDA) ·{' '}
           {STATS.pokemon.toLocaleString()} Pokémon (PokéAPI)
         </p>
+
+        <footer className="credit">
+          Created by{' '}
+          <a href="https://Lisamiklos-illes.com" target="_blank" rel="noopener noreferrer">
+            Lisa Miklos-Illes
+          </a>
+        </footer>
       </div>
     )
   }
