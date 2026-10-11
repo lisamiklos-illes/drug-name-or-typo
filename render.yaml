@@ -8,9 +8,6 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-      # Salt for hashing player IPs (raw IPs are never stored). Generated once; keep it stable.
-      - key: IP_SALT
-        generateValue: true
       # Free Upstash Redis database that keeps the leaderboard across restarts/redeploys.
       # Paste these from the Upstash console (REST API section) when Render asks.
       - key: UPSTASH_REDIS_REST_URL

@@ -8,9 +8,10 @@ A fast-paced guessing game: in **2 minutes**, how many real prescription drugs c
 
 Score chase with a live timer, streak counter, and a shared leaderboard (best 2-minute score per mode).
 
-Players are remembered by IP address so they don't have to retype their name, but only a
-salted hash of the IP is stored — never the IP itself. Heads-up: everyone behind the same
-public IP (an office, a household, a café) counts as one player.
+Each browser gets a random player ID (kept in `localStorage`), so your name is remembered
+without storing your IP or anything else about you, and coworkers on the same office
+network show up as separate players. Clearing site data or switching browsers/devices
+starts you fresh.
 
 ## Data
 
@@ -53,6 +54,6 @@ Render's free filesystem is wiped on every restart, so the leaderboard lives in 
 1. Create a free Upstash account → **Create Database** (Redis, any region near your Render region).
 2. On the database page, copy **UPSTASH_REDIS_REST_URL** and **UPSTASH_REDIS_REST_TOKEN**.
 3. In Render, set those two environment variables on the service (the Blueprint will prompt
-   for them). `IP_SALT` is generated automatically — don't change it, or everyone gets forgotten.
+   for them).
 
 Without the Upstash variables the server falls back to `server/leaderboard.json` (fine for local dev).

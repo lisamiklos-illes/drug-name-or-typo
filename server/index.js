@@ -1,6 +1,5 @@
 import express from 'express'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { createHmac } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -12,7 +11,7 @@ const PORT = process.env.PORT || 3001
 const MODES = ['easy', 'hard', 'superhard']
 
 // ---- persistence -----------------------------------------------------------
-// Shape: { players: { [ipHash]: { name, stats: { [mode]: { bestScore, bestAccuracy, runs } } } } }
+// Shape: { players: { [playerId]: { name, stats: { [mode]: { bestScore, bestAccuracy, runs } } } } }
 //
 // If UPSTASH_REDIS_REST_URL/TOKEN are set (free Upstash Redis), the whole board is kept
 // there under one key, so it survives restarts and redeploys. Otherwise (local dev) it's
@@ -56,16 +55,13 @@ function save() {
 
 // ---- helpers ---------------------------------------------------------------
 const app = express()
-app.set('trust proxy', true)
 app.use(express.json())
 
-// Players are keyed by a salted hash of their IP, so raw IP addresses are never stored.
-// Keep IP_SALT stable: changing it makes everyone "new" again.
-const IP_SALT = process.env.IP_SALT || 'local-dev-salt'
+// Each browser makes up a random ID once and sends it on every request, so players on
+// the same network (an office, a household) stay separate. No IPs are stored.
 function clientKey(req) {
-  let ip = (req.ip || req.socket.remoteAddress || 'unknown').replace(/^::ffff:/, '')
-  if (ip === '::1') ip = '127.0.0.1'
-  return createHmac('sha256', IP_SALT).update(ip).digest('hex').slice(0, 32)
+  const id = req.get('X-Player-Id')
+  return /^[A-Za-z0-9-]{16,64}$/.test(id ?? '') ? id : null
 }
 
 function blankStats() {
@@ -79,7 +75,7 @@ function player(key) {
 
 // ---- routes ----------------------------------------------------------------
 
-// Who am I? (remembered by IP)
+// Who am I? (remembered per browser)
 app.get('/api/me', (req, res) => {
   const p = db.players[clientKey(req)]
   res.json({ name: p?.name ?? null })
@@ -89,7 +85,9 @@ app.get('/api/me', (req, res) => {
 app.post('/api/me', (req, res) => {
   const name = String(req.body?.name ?? '').trim().slice(0, 20)
   if (!name) return res.status(400).json({ error: 'name required' })
-  player(clientKey(req)).name = name
+  const key = clientKey(req)
+  if (!key) return res.status(400).json({ error: 'player id required' })
+  player(key).name = name
   save()
   res.json({ name })
 })
@@ -98,8 +96,8 @@ app.post('/api/me', (req, res) => {
 app.post('/api/score', (req, res) => {
   const { mode, score, total } = req.body ?? {}
   if (!MODES.includes(mode)) return res.status(400).json({ error: 'bad mode' })
-  const p = player(clientKey(req))
-  if (!p.name) return res.status(409).json({ error: 'no name set' })
+  const p = db.players[clientKey(req)]
+  if (!p?.name) return res.status(409).json({ error: 'no name set' })
   const s = (p.stats[mode] ??= blankStats())
   s.runs += 1
   const sc = Number(score) || 0
