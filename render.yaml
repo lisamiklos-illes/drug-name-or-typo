@@ -8,11 +8,12 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-    # To make the leaderboard survive restarts/redeploys, upgrade off the free
-    # plan and uncomment the disk below (free instances can't mount disks):
-    #
-    # disk:
-    #   name: data
-    #   mountPath: /var/data
-    #   sizeGB: 1
-    # and add an env var:  DATA_DIR = /var/data
+      # Salt for hashing player IPs (raw IPs are never stored). Generated once; keep it stable.
+      - key: IP_SALT
+        generateValue: true
+      # Free Upstash Redis database that keeps the leaderboard across restarts/redeploys.
+      # Paste these from the Upstash console (REST API section) when Render asks.
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false

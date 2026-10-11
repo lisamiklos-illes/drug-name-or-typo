@@ -6,7 +6,11 @@ A fast-paced guessing game: in **2 minutes**, how many real prescription drugs c
 - **Hard** — real drug vs. a subtle typo of one
 - **Super Hard** — real drug vs. typo vs. Pokémon (all three!)
 
-Score chase with a live timer, streak counter, and an IP-keyed leaderboard (best 2-minute score per mode).
+Score chase with a live timer, streak counter, and a shared leaderboard (best 2-minute score per mode).
+
+Players are remembered by IP address so they don't have to retype their name, but only a
+salted hash of the IP is stored — never the IP itself. Heads-up: everyone behind the same
+public IP (an office, a household, a café) counts as one player.
 
 ## Data
 
@@ -17,7 +21,7 @@ Score chase with a live timer, streak counter, and an IP-keyed leaderboard (best
 ## Tech
 
 - **Frontend:** React + Vite
-- **Backend:** Express (leaderboard API, file-based storage)
+- **Backend:** Express (leaderboard API; Upstash Redis in production, a JSON file locally)
 
 ## Run locally
 
@@ -41,7 +45,14 @@ npm start       # Express serves the API + the built frontend on $PORT
 This repo includes `render.yaml`. Create a new **Blueprint** on [Render](https://render.com)
 pointed at this repo and it will build and start automatically.
 
-> **Note:** the leaderboard is stored in a JSON file. On Render's free plan the filesystem
-> is ephemeral, so the leaderboard resets on each restart/redeploy. To make it durable,
-> upgrade off the free plan, attach a disk, and set `DATA_DIR` to the mount path (see the
-> commented section in `render.yaml`).
+### Keeping the leaderboard (free)
+
+Render's free filesystem is wiped on every restart, so the leaderboard lives in a free
+[Upstash](https://upstash.com) Redis database instead:
+
+1. Create a free Upstash account → **Create Database** (Redis, any region near your Render region).
+2. On the database page, copy **UPSTASH_REDIS_REST_URL** and **UPSTASH_REDIS_REST_TOKEN**.
+3. In Render, set those two environment variables on the service (the Blueprint will prompt
+   for them). `IP_SALT` is generated automatically — don't change it, or everyone gets forgotten.
+
+Without the Upstash variables the server falls back to `server/leaderboard.json` (fine for local dev).

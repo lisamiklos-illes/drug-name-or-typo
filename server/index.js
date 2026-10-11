@@ -1,5 +1,6 @@
 import express from 'express'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { createHmac } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -11,20 +12,46 @@ const PORT = process.env.PORT || 3001
 const MODES = ['easy', 'hard', 'superhard']
 
 // ---- persistence -----------------------------------------------------------
-// Shape: { players: { [ip]: { name, stats: { [mode]: { bestStreak, correct, total } } } } }
-function load() {
-  if (!existsSync(DB_PATH)) return { players: {} }
+// Shape: { players: { [ipHash]: { name, stats: { [mode]: { bestScore, bestAccuracy, runs } } } } }
+//
+// If UPSTASH_REDIS_REST_URL/TOKEN are set (free Upstash Redis), the whole board is kept
+// there under one key, so it survives restarts and redeploys. Otherwise (local dev) it's
+// a JSON file. The game is tiny, so we hold it in memory and write it back debounced.
+const REDIS_URL = process.env.UPSTASH_REDIS_REST_URL
+const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN
+const REDIS_KEY = 'leaderboard'
+
+async function redis(...command) {
+  const res = await fetch(REDIS_URL, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${REDIS_TOKEN}` },
+    body: JSON.stringify(command),
+  })
+  if (!res.ok) throw new Error(`redis ${command[0]} failed: ${res.status}`)
+  return (await res.json()).result
+}
+
+async function load() {
   try {
-    return JSON.parse(readFileSync(DB_PATH, 'utf8'))
-  } catch {
+    const raw = REDIS_URL
+      ? await redis('GET', REDIS_KEY)
+      : existsSync(DB_PATH) && readFileSync(DB_PATH, 'utf8')
+    return raw ? JSON.parse(raw) : { players: {} }
+  } catch (err) {
+    // Refuse to start on a Redis error rather than overwrite the real board with an empty one.
+    if (REDIS_URL) throw err
     return { players: {} }
   }
 }
-let db = load()
+let db = await load()
 let saveTimer = null
 function save() {
   clearTimeout(saveTimer)
-  saveTimer = setTimeout(() => writeFileSync(DB_PATH, JSON.stringify(db, null, 2)), 200)
+  saveTimer = setTimeout(() => {
+    const json = JSON.stringify(db)
+    if (REDIS_URL) redis('SET', REDIS_KEY, json).catch((err) => console.error(err))
+    else writeFileSync(DB_PATH, json)
+  }, 200)
 }
 
 // ---- helpers ---------------------------------------------------------------
@@ -32,25 +59,29 @@ const app = express()
 app.set('trust proxy', true)
 app.use(express.json())
 
-function clientIp(req) {
-  const ip = (req.ip || req.socket.remoteAddress || 'unknown').replace(/^::ffff:/, '')
-  return ip === '::1' ? '127.0.0.1' : ip
+// Players are keyed by a salted hash of their IP, so raw IP addresses are never stored.
+// Keep IP_SALT stable: changing it makes everyone "new" again.
+const IP_SALT = process.env.IP_SALT || 'local-dev-salt'
+function clientKey(req) {
+  let ip = (req.ip || req.socket.remoteAddress || 'unknown').replace(/^::ffff:/, '')
+  if (ip === '::1') ip = '127.0.0.1'
+  return createHmac('sha256', IP_SALT).update(ip).digest('hex').slice(0, 32)
 }
 
 function blankStats() {
   return { bestScore: 0, bestAccuracy: 0, runs: 0 }
 }
 
-function player(ip) {
-  if (!db.players[ip]) db.players[ip] = { name: null, stats: {} }
-  return db.players[ip]
+function player(key) {
+  if (!db.players[key]) db.players[key] = { name: null, stats: {} }
+  return db.players[key]
 }
 
 // ---- routes ----------------------------------------------------------------
 
 // Who am I? (remembered by IP)
 app.get('/api/me', (req, res) => {
-  const p = db.players[clientIp(req)]
+  const p = db.players[clientKey(req)]
   res.json({ name: p?.name ?? null })
 })
 
@@ -58,7 +89,7 @@ app.get('/api/me', (req, res) => {
 app.post('/api/me', (req, res) => {
   const name = String(req.body?.name ?? '').trim().slice(0, 20)
   if (!name) return res.status(400).json({ error: 'name required' })
-  player(clientIp(req)).name = name
+  player(clientKey(req)).name = name
   save()
   res.json({ name })
 })
@@ -67,7 +98,7 @@ app.post('/api/me', (req, res) => {
 app.post('/api/score', (req, res) => {
   const { mode, score, total } = req.body ?? {}
   if (!MODES.includes(mode)) return res.status(400).json({ error: 'bad mode' })
-  const p = player(clientIp(req))
+  const p = player(clientKey(req))
   if (!p.name) return res.status(409).json({ error: 'no name set' })
   const s = (p.stats[mode] ??= blankStats())
   s.runs += 1
